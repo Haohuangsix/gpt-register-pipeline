@@ -1,0 +1,10 @@
+{
+  "primary": {
+    "email": "YOUR_PRIMARY_ICLOUD_EMAIL@icloud.com",
+    "app_password": "xxxx-xxxx-xxxx-xxxx"
+  },
+  "aliases": [
+    "alias1@icloud.com",
+    "alias2@icloud.com"
+  ]
+}
