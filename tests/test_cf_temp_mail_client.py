@@ -113,7 +113,9 @@ class CFTempMailClientTests(unittest.TestCase):
         args, kwargs = request_mock.call_args
         self.assertEqual(args[0], "GET")
         self.assertTrue(args[1].endswith("/api/mails"))
-        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer jwt-xyz")
+        # 收件箱走 admin 鉴权（AUTH_MODE 注入），地址 jwt 不得当作 bearer，
+        # 否则会压制 x-admin-auth 头导致 401。AUTH_MODE=none 时不应有任何鉴权头。
+        self.assertNotIn("Authorization", kwargs["headers"])
 
     def test_release_clears_context(self):
         client._CONTEXT_CACHE["a@b.com"] = client.CFTempMailAccount(email="a@b.com", jwt="t")
@@ -148,7 +150,26 @@ class CFTempMailClientTests(unittest.TestCase):
         self.assertTrue(args[1].endswith("/api/mails"))
         self.assertEqual(kwargs["params"]["limit"], 20)
         self.assertEqual(kwargs["params"]["offset"], 0)
-        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer jwt-xyz")
+        self.assertNotIn("Authorization", kwargs["headers"])
+
+    @patch("core.cf_temp_mail_client.requests.request")
+    def test_list_messages_uses_admin_auth_not_address_jwt(self, request_mock):
+        """回归防护：admin 模式下必须发 x-admin-auth，且绝不能把地址 jwt 当 bearer。"""
+        response = Mock(status_code=200)
+        response.json.return_value = {"results": []}
+        request_mock.return_value = response
+
+        with patch.object(client._email_cfg, "CLOUDFLARE_API_BASE", "https://mail.example.com", create=True), patch.object(
+            client._email_cfg, "CLOUDFLARE_PATH_MESSAGES", "/admin/mails", create=True
+        ), patch.object(client._email_cfg, "CLOUDFLARE_AUTH_MODE", "x-admin-auth", create=True), patch.object(
+            client._email_cfg, "CLOUDFLARE_API_KEY", "admin-pass", create=True
+        ), patch.object(client._email_cfg, "CLOUDFLARE_CUSTOM_AUTH", "", create=True):
+            client.list_messages("jwt-xyz")
+
+        _args, kwargs = request_mock.call_args
+        headers = kwargs["headers"]
+        self.assertEqual(headers.get("x-admin-auth"), "admin-pass")
+        self.assertNotIn("Authorization", headers)
 
 
     def test_created_at_without_tz_is_utc(self):

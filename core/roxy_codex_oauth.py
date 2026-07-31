@@ -28,9 +28,13 @@ from core.roxy_registration import (
     _type_otp,
     _clear_otp_inputs,
     _email_otp_page_state,
-    _is_email_verification_page,
     _click_passwordless_signup_if_present,
 )
+
+# 注意：本模块在下方自行定义了 _is_email_verification_page（仅按 URL 判断），
+# 会覆盖 roxy_registration 的同名实现（后者还会排除 /log-in/password 并检查
+# 输入框属性）。此前两者同时存在，导入的版本实际是死代码，故移除导入以消歧义。
+# 若希望改用更严格的注册版判断，需显式导入并删除下方本地定义。
 
 _base_logger = logging.getLogger(__name__)
 _CODEX_BROWSER_KIND: ContextVar[str] = ContextVar("codex_browser_kind", default="Roxy")
@@ -943,7 +947,13 @@ def _force_submit_add_phone_form(driver) -> dict:
         return {ok:true, method: btn ? 'requestSubmit(button)' : 'requestSubmit(form)', url: location.href};
         """) or {}
     except Exception as exc:
-        return {ok:false, reason:f'{type(exc).__name__}: {exc}', url:getattr(driver, 'current_url', '')}
+        # 注意：这里必须用 Python 字典字面量（字符串键 + False），
+        # 早期误写成 JS 对象字面量 {ok:false,...}，异常路径会抛 NameError 而非返回兜底结果。
+        return {
+            "ok": False,
+            "reason": f"{type(exc).__name__}: {exc}",
+            "url": getattr(driver, "current_url", ""),
+        }
 
 
 def _wait_after_phone_send(driver, timeout: int = 12) -> str:
