@@ -128,6 +128,34 @@ WebUI 配置页保存这些字段时会写入 `.env`（不是 config 源码）�
 
 ## 快速开始
 
+### 流水线全景
+
+```mermaid
+flowchart LR
+    A[iCloud 隐藏邮件别名<br/>Hide My Email] -->|icloud_hme_generator.py| B[icloud_accounts.json<br/>aliases 池]
+    B -->|pick_account 取未用别名| C[注册 GPT 免费账号<br/>main.py / pipeline.py]
+    C -->|REGISTRATION_DRIVER| D{注册驱动<br/>protocol / roxy<br/>cloak / browser_use / skyvern}
+    C -->|注册成功| E[注册成功账号]
+    E -->|Codex OAuth 自动授权| F[接码平台取号<br/>GrizzlySMS / 本地 H / hero-sms]
+    F --> G[codex_accounts/*.json<br/>凭证文件]
+    G -->|SFTP 导入| H[VPS CPA<br/>/root/codex/]
+    H --> I[cli-proxy-api<br/>实时加载]
+```
+
+### 最短路径（5 分钟跑通）
+
+推荐用 WebUI，最短链路如下：
+
+1. **准备配置**：`cp .env.example .env`，填入必要密钥（见下方「密钥配置」）。
+2. **准备 iCloud 别名**：把浏览器里 Hide My Email 请求的 cookie 存进 `icloud_hme_cookie.txt`，再跑
+   `python icloud_hme_generator.py --count 5` 生成 5 个别名写入 `icloud_accounts.json`。
+3. **启动 WebUI**：`python web.py`（或 `python main.py`），浏览器打开，在配置页设置
+   邮箱源 / 注册驱动 / 代理 / Codex OAuth。
+4. **批量注册**：在 WebUI 启动注册任务，脚本自动完成
+   注册 → Codex 接码 → 导入 VPS；终端用户直接拿 VPS 里的 codex 凭证。
+
+> 纯 CLI 用户可参考后续「CLI 使用方式」与「🚀 完整流水线」章节。
+
 ### WebUI 授权码
 
 WebUI 启动后，除 `/login` 外所有页面和 `/api/*` 接口都会校验授权码。推荐在 `.env` 中配置：
@@ -738,6 +766,28 @@ ENABLE_CODEX_AUTO = False
 ```
 
 注册主流程不依赖接码，Codex 自动授权才需要。
+
+### iCloud 别名生成卡住 / 报错 `-41015` 或 `-41003`？
+
+这是 Apple Hide My Email 的隐藏预算频控，不是脚本问题：
+
+- `-41003` 软限流：短冷却（约 60s）后重试即可过。
+- `-41015` reserve 硬频控：每 30~40 分钟窗口仅允许约 5 个别名，且长重试会延长冷却。**不要猛冲**——脚本默认按 `--pace`（40 分钟）/ `--lock-wait`（30 分钟）冷却，且长冷却会拆成带进度日志的小片段，避免被误判卡死。
+- 若长时间 `0 新增`，就是预算被锁，等窗口放开再跑 `icloud_hme_generator.py` 即可。
+
+### 注册时提示 `unsupported_country_region_territory`？
+
+OpenAI 按出口 IP 的 GeoIP 校验地区。非支持地区（如香港、部分国家）会被拒。解决：
+
+- 注册所用浏览器 / 代理的出口 IP 需为支持地区（日本、美国、新加坡等）。
+- 本项目 `cloak` 驱动支持按出口 IP 自动匹配语言/时区；`browser_use` / `skyvern` 可指定代理国家码（如 `jp`）。
+
+### 接码要花多少钱？成本怎么控？
+
+- 哥伦比亚渠道（hero / SMS-Activate 兼容）锁价 ≈ `$0.055`/号，上限 `≤$0.07`，是低成本选择。
+- 只有真正拿到号码并收到短信才扣费；平台返回 `NO_NUMBERS`（无可用号）**不收费**。
+- 账号已注册但接码超时（浏览器竞态）需重跑接码——会重新取号，属于少量「废单」成本，但能救回账号，账是划算的。
+- 在 `.env` 用 `SMS_MAX_PRICE` / `SMS_SELECT_MAX_PRICE` 锁价，避免高价渠道。
 
 ---
 

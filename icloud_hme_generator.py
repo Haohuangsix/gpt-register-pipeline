@@ -20,7 +20,9 @@
 #   3) 运行： python icloud_hme_generator.py --count 5
 #
 # 注意速率限制：iCloud 大约每 30~40 分钟只能生成 5 个别名。
-# 脚本默认每生成 5 个自动冷却 40 分钟（--pace 可调，--no-pace 关闭）。
+# 脚本在 generate 无响应时按 --pace（默认 2400s=40 分钟）冷却；单别名 reserve
+# 多次失败按 --lock-wait（默认 1800s=30 分钟）冷却；成功别名之间按 --gap
+# （默认 180s）间隔。所有长冷却都拆成带进度日志的小片段，避免被误判卡死。
 # ============================================================================
 import argparse
 import json
@@ -52,6 +54,35 @@ CLIENT_MASTERING = "2536B20"
 
 def log(*a):
     print("[hme]", *a, flush=True)
+
+
+def sleep_with_status(seconds, label=""):
+    """带进度日志、可中断的冷却等待。
+
+    把一次可能很长的 sleep 拆成 30s 小片，并周期性打印剩余时间，避免：
+      - 长时间无任何输出，被外部监控 / 后台任务调度误判为「卡死」而杀掉进程；
+      - 单次超长阻塞导致 Ctrl-C 要等很久才响应。
+
+    Apple HME 的频控冷却本身就是几十分钟量级，透明化等待比「静默阻塞」更稳。
+    """
+    seconds = int(seconds)
+    if seconds <= 0:
+        return
+    tag = ("（%s）" % label) if label else ""
+    log("冷却开始%s：约 %d 分 %d 秒" % (tag, seconds // 60, seconds % 60))
+    end = time.time() + seconds
+    last_tip = time.time()
+    while True:
+        remaining = int(end - time.time())
+        if remaining <= 0:
+            break
+        time.sleep(min(30, remaining))
+        now = time.time()
+        rem2 = int(end - now)
+        if now - last_tip >= 60:
+            last_tip = now
+            log("  冷却中%s，剩余约 %d 分 %d 秒" % (tag, max(0, rem2) // 60, max(0, rem2) % 60))
+    log("冷却结束%s" % tag)
 
 
 def _req_headers(cookie, region_cfg, content_type="text/plain"):
@@ -238,7 +269,7 @@ def main():
                 email = extract_email(resp)
                 if not email:
                     log("第 %d 次 generate 未返回邮箱，响应: %s" % (i + 1, str(resp)[:400]))
-                    time.sleep(args.pace)
+                    sleep_with_status(args.pace, "generate 无响应")
                     continue
                 # reserve 可能因限流返回 -41003/-41015，按 retryAfter 重试几次
                 for r in range(4):
@@ -256,13 +287,13 @@ def main():
                     err = res.get("error") or {}
                     wait = err.get("retryAfter", 3)
                     log("reserve 未成功(%s)，%ss 后重试..." % (err.get("errorCode") or res, wait))
-                    time.sleep(max(30, int(wait) + 1))
+                    sleep_with_status(max(30, int(wait) + 1), "reserve 重试")
                 if reserved_ok:
                     break
                 # 单别名多次 reserve 失败：疑似 HME 临时限流，长冷却后重试
                 log("别名 %s reserve 失败，疑似 HME 临时限流，冷却 %d 秒（%d/%d）" % (
                     email, args.lock_wait, attempt + 1, args.max_attempts))
-                time.sleep(args.lock_wait)
+                sleep_with_status(args.lock_wait, "HME 限流")
             except Exception as e:
                 log("第 %d 次出错: %s" % (i + 1, e))
                 time.sleep(args.lock_wait)
@@ -279,7 +310,7 @@ def main():
                 json.dump(cfg, f, ensure_ascii=False, indent=2)
             done += 1
         # 每个成功别名之间留间隔，避免触发 reserve 限流
-        time.sleep(args.gap)
+        sleep_with_status(args.gap, "别名间隔")
 
     log("完成：本次新增 %d 个别名，当前 aliases 共 %d 个。" % (done, len(aliases)))
     if done == 0:
