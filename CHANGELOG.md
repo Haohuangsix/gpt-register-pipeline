@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### 修复
+- `core/roxy_codex_oauth.py`：`_force_submit_add_phone_form` 的异常分支误用 JavaScript 对象字面量 `{ok:false, ...}`，实际执行会抛 `NameError` 而非返回兜底结果，已改为 Python 字典。
+- `core/roxy_codex_oauth.py`：移除被本地同名定义覆盖的死导入 `_is_email_verification_page`。
+- CI：`setup-python` 的 `matrix.python.version` 笔误修正为 `matrix.python-version`（此前矩阵三个 job 实际跑的是同一个默认 Python）。
+- 测试：`test_cf_temp_mail_client` 断言对齐现有实现（收件箱走 admin 鉴权，地址 jwt 不作 bearer），并补充 admin 模式回归防护用例。
+- 测试：`test_config_defaults` 改用整体替换 `os.environ` 的方式隔离环境，避免宿主机存在超长环境变量时因 Windows 32767 字符上限导致假失败。
+
 ### 工程化
 - 新增 GitHub Actions CI（`push` / `PR` 自动跑 `ruff` + `pytest`，覆盖 Python 3.10–3.12）。
 - 新增 `CONTRIBUTING.md`、`CHANGELOG.md`、Issue / PR 模板。
