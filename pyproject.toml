@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gpt-register-pipeline"
+version = "0.1.0"
+description = "全自动 iCloud 隐藏邮件别名生成 + ChatGPT/OpenAI 账号注册 + Codex OAuth 接码 + VPS CPA 导入流水线"
+requires-python = ">=3.10"
+dependencies = [
+    "curl_cffi>=0.15.0",
+    "pyotp>=2.9.0",
+    "flask>=3.0.0",
+    "requests>=2.31.0",
+    "pycryptodome>=3.23.0",
+    "selenium>=4.20.0",
+    "cryptography>=41",
+    "cloakbrowser[geoip]>=0.4.10",
+    "playwright>=1.49.0",
+    "python-dotenv>=1.0.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+exclude = ["tools/scratch", "tools/verify", ".venv", ".venv_test", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
+ignore = ["E501", "B008", "F403", "F405"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--ignore=tests/manual -q"
+pythonpath = ["."]

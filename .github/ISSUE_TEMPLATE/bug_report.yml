@@ -1,0 +1,42 @@
+name: Bug report / 问题反馈
+description: 报告一个可复现的问题
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量提供可复现的信息，便于快速定位。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述
+      description: 发生了什么？期望是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 一步步说明如何触发（涉及密钥/凭证请打码）
+      placeholder: |
+        1. 配置 ...
+        2. 运行 python main.py ...
+        3. 报错 ...
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: 环境信息
+      description: 注册驱动、接码平台、出口地区、Python 版本、操作系统
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志
+      description: 粘贴报错日志（请隐去密钥、手机号、验证码等敏感信息）
+      render: shell
+    validations:
+      required: false
